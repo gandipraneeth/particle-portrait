@@ -14,7 +14,7 @@ Or open `index.html` in any browser. No build step, no dependencies, no uploads 
 
 - **Name mode** — type any name or word and watch it form from light
 - **Photo mode** — pick a photo; it becomes a portrait of colored particles (the photo never leaves your device)
-- **Touch physics** — particles scatter at your touch and settle back with a gentle breathing motion
+- **Touch modes** — Oil drift (particles part around your finger with a clean gap, like oil on water), Smash (tap to shatter the artwork into flying pieces that slowly reform), Convex (the artwork bulges toward your finger), and Concave (it dents away)
 - **Controls** — particle density and glow sliders, one-tap PNG export
 - **Everywhere** — responsive, touch-friendly, works across phone models and browsers, respects reduced-motion settings
 

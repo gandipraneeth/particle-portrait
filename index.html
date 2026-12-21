@@ -112,12 +112,21 @@
       <input type="file" id="fileInput" accept="image/*" hidden>
       <span class="privacy">Your photo never leaves this device.</span>
     </div>
+    <div class="field">
+      <span class="field-label" id="touch-label">Touch mode</span>
+      <div class="seg" role="group" aria-labelledby="touch-label">
+        <button data-touch="oil" aria-pressed="true">Oil</button>
+        <button data-touch="smash" aria-pressed="false">Smash</button>
+        <button data-touch="convex" aria-pressed="false">Convex</button>
+        <button data-touch="concave" aria-pressed="false">Concave</button>
+      </div>
+    </div>
     <div class="grid">
       <div class="field">
         <label class="field-label" for="density">Particles</label>
         <div class="slider-row">
-          <input type="range" id="density" min="2" max="9" step="1" value="4">
-          <output id="densityOut" for="density">4</output>
+          <input type="range" id="density" min="2" max="7" step="1" value="2">
+          <output id="densityOut" for="density">2</output>
         </div>
       </div>
       <div class="field">
@@ -129,7 +138,7 @@
       </div>
     </div>
     <div class="actions">
-      <p class="privacy">Everything runs locally in your browser — no uploads, no tracking.</p>
+      <p class="privacy"><span id="countOut">—</span> particles · everything runs locally in your browser — no uploads, no tracking.</p>
       <div class="row">
         <button class="secondary" id="saveBtn">Save PNG</button>
         <button id="renderBtn">Render</button>
@@ -153,6 +162,7 @@
   var reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var W=0,H=0,DPR=1,particles=[],pointer={x:-9999,y:-9999,active:false};
   var mode="name", photoImg=null, raf=null, t0=performance.now();
+  var touchMode="oil";
   // Refined duotone: cyan → indigo → soft white across the artwork.
   function duotone(x){
     var t=W?x/W:0;
@@ -203,42 +213,87 @@
       pts=samplePoints(function(o){
         o.clearRect(0,0,W,H);
         o.fillStyle="#fff"; o.textAlign="center"; o.textBaseline="middle";
-        var size=H*0.42;
+        var size=H*0.5;
         o.font="800 "+size+"px system-ui, Arial, sans-serif";
-        var tw=o.measureText(name).width, maxW=W*0.86;
+        var tw=o.measureText(name).width, maxW=W*0.92;
         if(tw>maxW){ size=size*maxW/tw; o.font="800 "+size+"px system-ui, Arial, sans-serif"; }
         o.fillText(name,W/2,H/2);
       });
     }
+    // Keep frame rate smooth on phones: cap the particle count.
+    while(pts.length>14000){ pts=pts.filter(function(_,i){return i%2===0;}); }
     particles=pts.map(function(p,i){
       var col = mode==="photo" ? "rgb("+p.r+","+p.g+","+p.b+")" : duotone(p.x);
       return {hx:p.x,hy:p.y,x:Math.random()*W,y:Math.random()*H,vx:0,vy:0,
-        size:1.4+Math.random()*1.6,color:col,phase:Math.random()*Math.PI*2};
+        size:0.9+Math.random()*1.5,color:col,phase:Math.random()*Math.PI*2};
     });
+    var countEl=document.getElementById("countOut");
+    if(countEl) countEl.textContent=particles.length.toLocaleString("en-US");
     if(!raf) loop();
   }
   function loop(){
     raf=requestAnimationFrame(loop);
     var now=performance.now(), t=(now-t0)/1000;
-    ctx.fillStyle="#070a12"; ctx.fillRect(0,0,W,H);
+    // Smash leaves motion trails; other modes paint clean.
+    ctx.fillStyle=touchMode==="smash"?"rgba(7,10,18,0.32)":"#070a12";
+    ctx.fillRect(0,0,W,H);
     var glow=parseInt(glowEl.value,10)||0;
     ctx.shadowBlur=reduced?0:glow;
     for(var i=0;i<particles.length;i++){
       var p=particles[i];
       var breathe=reduced?0:Math.sin(t*1.4+p.phase)*1.1;
       var tx=p.hx, ty=p.hy+breathe;
-      var dx=p.x-pointer.x, dy=p.y-pointer.y, d2=dx*dx+dy*dy, R=140;
-      if(pointer.active&&d2<R*R&&d2>0.01){
-        var d=Math.sqrt(d2), f=(R-d)/R*4.2;
-        p.vx+=dx/d*f; p.vy+=dy/d*f;
+      var dx=p.x-pointer.x, dy=p.y-pointer.y, d2=dx*dx+dy*dy;
+      var spring=0.045, damp=0.86;
+      if(pointer.active&&d2>0.01){
+        var d=Math.sqrt(d2);
+        if(touchMode==="oil"){
+          // Like oil on water: the finger displaces the film but a
+          // clean gap stays around it — particles never touch it.
+          var GAP=30, R=150;
+          if(d<R){
+            var push=(d<GAP)?(GAP-d)*0.55+2.2:(R-d)/R*2.6;
+            p.vx+=dx/d*push; p.vy+=dy/d*push;
+            // slight sideways slip, like film sliding around a fingertip
+            p.vx+=-dy/d*0.35; p.vy+=dx/d*0.35;
+          }
+          spring=0.03; damp=0.90;
+        }else if(touchMode==="concave"){
+          var R2=140;
+          if(d<R2){ var f=(R2-d)/R2*4.2; p.vx+=dx/d*f; p.vy+=dy/d*f; }
+        }else if(touchMode==="convex"){
+          // Bulge toward the finger: nearby particles lean in,
+          // swelling the artwork like a dome under glass.
+          var R3=170;
+          if(d<R3){
+            var pull=(1-d/R3)*0.5;
+            tx=p.hx+(pointer.x-p.hx)*pull;
+            ty=p.hy+(pointer.y-p.hy)*pull+breathe;
+          }
+          spring=0.07; damp=0.84;
+        }else if(touchMode==="smash"){
+          spring=0.012; damp=0.94;
+        }
+      }else if(touchMode==="smash"){
+        spring=0.012; damp=0.94;
       }
-      p.vx+=(tx-p.x)*0.045; p.vy+=(ty-p.y)*0.045;
-      p.vx*=0.86; p.vy*=0.86;
+      p.vx+=(tx-p.x)*spring; p.vy+=(ty-p.y)*spring;
+      p.vx*=damp; p.vy*=damp;
       p.x+=p.vx; p.y+=p.vy;
       ctx.shadowColor=p.color; ctx.fillStyle=p.color;
       ctx.beginPath(); ctx.arc(p.x,p.y,p.size,0,Math.PI*2); ctx.fill();
     }
     ctx.shadowBlur=0;
+  }
+
+  function smash(x,y){
+    for(var i=0;i<particles.length;i++){
+      var p=particles[i];
+      var dx=p.x-x, dy=p.y-y, d=Math.sqrt(dx*dx+dy*dy)||1;
+      var f=Math.max(0,(260-d)/260)*16+Math.random()*3;
+      p.vx+=dx/d*f+(Math.random()-0.5)*4;
+      p.vy+=dy/d*f+(Math.random()-0.5)*4-1.5;
+    }
   }
   function setPointer(e){
     var r=canvas.getBoundingClientRect();
@@ -246,10 +301,25 @@
     pointer.x=cx-r.left; pointer.y=cy-r.top; pointer.active=true;
   }
   canvas.addEventListener("pointermove",setPointer);
-  canvas.addEventListener("pointerdown",setPointer);
+  canvas.addEventListener("pointerdown",function(e){
+    setPointer(e);
+    if(touchMode==="smash") smash(pointer.x,pointer.y);
+  });
   canvas.addEventListener("pointerleave",function(){pointer.active=false;});
   canvas.addEventListener("touchmove",function(e){setPointer(e);e.preventDefault();},{passive:false});
+  canvas.addEventListener("touchstart",function(e){
+    setPointer(e);
+    if(touchMode==="smash") smash(pointer.x,pointer.y);
+  },{passive:true});
   canvas.addEventListener("touchend",function(){pointer.active=false;});
+
+  var touchBtns=document.querySelectorAll("[data-touch]");
+  touchBtns.forEach(function(btn){
+    btn.addEventListener("click",function(){
+      touchMode=btn.getAttribute("data-touch");
+      touchBtns.forEach(function(b){b.setAttribute("aria-pressed",b===btn?"true":"false");});
+    });
+  });
 
   function setMode(m){
     mode=m;
