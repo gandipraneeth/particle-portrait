@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="description" content="Particle Portrait — turn your name or photo into thousands of glowing particles that scatter at your touch and settle back. Runs entirely on your device.">
+<meta name="color-scheme" content="dark">
+<title>Particle Portrait — Praneeth Gandi</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='10' cy='12' r='3' fill='%2367e8f9'/%3E%3Ccircle cx='20' cy='9' r='2.4' fill='%23818cf8'/%3E%3Ccircle cx='22' cy='20' r='3' fill='%23e2e8ff'/%3E%3Ccircle cx='11' cy='22' r='2' fill='%23818cf8'/%3E%3C/svg%3E">
+<style>
+  /* Particle Portrait — design tokens
+     Palette: deep ink, hairline slate, one cyan accent used sparingly.
+     Type: system stack, tight display tracking, letterspaced micro-labels. */
+  :root{
+    --bg:#05070d;
+    --surface:#0a0e18;
+    --surface-2:#0d1220;
+    --line:rgba(148,163,199,.14);
+    --line-strong:rgba(148,163,199,.28);
+    --ink:#e9edf6;
+    --muted:#8e99b5;
+    --accent:#38bdf8;
+    --accent-ink:#04121f;
+    --radius:20px;
+    --radius-sm:12px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    -webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased}
+  body{min-height:100dvh;display:flex;flex-direction:column}
+  .wrap{width:100%;max-width:960px;margin:0 auto;padding:0 20px}
+  header{padding:34px 0 18px}
+  .eyebrow{margin:0 0 10px;font-size:11px;font-weight:700;letter-spacing:.24em;text-transform:uppercase;color:var(--accent)}
+  h1{margin:0;font-size:clamp(30px,5.4vw,44px);line-height:1.05;letter-spacing:-.02em;font-weight:750}
+  .lede{margin:10px 0 0;color:var(--muted);font-size:15.5px;line-height:1.55;max-width:560px}
+  main{flex:1;display:flex;flex-direction:column;gap:16px;padding-bottom:20px}
+  .stage{position:relative;width:100%;aspect-ratio:4/3;max-height:60dvh;background:#070a12;
+    border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;touch-action:none;
+    box-shadow:0 24px 60px rgba(0,0,0,.45), inset 0 0 120px rgba(2,6,18,.55)}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgba(5,7,13,.78);
+    border:1px solid var(--line);color:var(--muted);font-size:12px;letter-spacing:.02em;padding:6px 12px;border-radius:999px;pointer-events:none;white-space:nowrap}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px;display:flex;flex-direction:column;gap:16px}
+  .field{display:flex;flex-direction:column;gap:8px}
+  .field-label{font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .row[hidden]{display:none}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  input[type="text"]{width:100%;min-height:48px;padding:12px 14px;font-size:16px;font-weight:600;letter-spacing:.04em;color:var(--ink);
+    background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius-sm);outline:none;transition:border-color .15s ease}
+  input[type="text"]:focus{border-color:var(--accent)}
+  input[type="text"]:disabled{opacity:.45}
+  button{min-height:48px;padding:12px 20px;font-size:15px;font-weight:650;color:var(--accent-ink);background:#f2f6ff;
+    border:1px solid transparent;border-radius:var(--radius-sm);cursor:pointer;transition:background .15s ease,border-color .15s ease,transform .05s ease}
+  button:hover{background:#ffffff}
+  button.secondary{background:transparent;color:var(--ink);border-color:var(--line-strong)}
+  button.secondary:hover{border-color:var(--accent);background:rgba(56,189,248,.06)}
+  button:active{transform:scale(.985)}
+  button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:4px;gap:4px}
+  .seg button{background:transparent;color:var(--muted);border:none;border-radius:999px;min-height:40px;padding:8px 18px;font-size:14px}
+  .seg button[aria-pressed="true"]{background:#f2f6ff;color:var(--accent-ink)}
+  .slider-row{display:flex;align-items:center;gap:12px}
+  .slider-row output{font-size:13px;color:var(--muted);min-width:28px;text-align:right;font-variant-numeric:tabular-nums}
+  input[type="range"]{-webkit-appearance:none;appearance:none;flex:1;min-width:120px;height:44px;background:transparent;cursor:pointer}
+  input[type="range"]::-webkit-slider-runnable-track{height:3px;border-radius:999px;background:var(--line-strong)}
+  input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:20px;height:20px;margin-top:-8.5px;border-radius:50%;background:#f2f6ff;border:2px solid var(--accent)}
+  input[type="range"]::-moz-range-track{height:3px;border-radius:999px;background:var(--line-strong)}
+  input[type="range"]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#f2f6ff;border:2px solid var(--accent)}
+  .privacy{font-size:12.5px;line-height:1.5;color:var(--muted);margin:0}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:16px}
+  footer{padding:14px 0 26px;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+  footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  @media (max-width:560px){
+    header{padding:24px 0 14px}
+    .stage{aspect-ratio:1/1} .hint{display:none}
+    .grid{grid-template-columns:1fr}
+    .actions{flex-direction:column;align-items:stretch}
+    .actions button{width:100%}
+  }
+  @media (prefers-reduced-motion:reduce){ button:active{transform:none} }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <p class="eyebrow">Praneeth Gandi · Small tools</p>
+  <h1>Particle Portrait</h1>
+  <p class="lede">Your name or photo, made of light. Move across the particles to scatter them — they drift back home on their own.</p>
+</header>
+<main class="wrap">
+  <div class="stage" id="stage">
+    <canvas id="c" aria-label="Interactive particle artwork. Move your finger or mouse across it to scatter the particles."></canvas>
+    <div class="hint">Move across the particles to scatter them</div>
+  </div>
+  <div class="panel">
+    <div class="grid">
+      <div class="field">
+        <span class="field-label" id="source-label">Source</span>
+        <div class="seg" role="group" aria-labelledby="source-label">
+          <button id="modeName" aria-pressed="true">Name</button>
+          <button id="modePhoto" aria-pressed="false">Photo</button>
+        </div>
+      </div>
+      <div class="field">
+        <label class="field-label" for="nameInput">Name</label>
+        <input type="text" id="nameInput" value="PRANEETH" maxlength="14" aria-label="Name to render as particles" autocomplete="off">
+      </div>
+    </div>
+    <div class="row" id="photoRow" hidden>
+      <button class="secondary" id="pickBtn">Choose a photo</button>
+      <input type="file" id="fileInput" accept="image/*" hidden>
+      <span class="privacy">Your photo never leaves this device.</span>
+    </div>
+    <div class="grid">
+      <div class="field">
+        <label class="field-label" for="density">Particles</label>
+        <div class="slider-row">
+          <input type="range" id="density" min="2" max="9" step="1" value="4">
+          <output id="densityOut" for="density">4</output>
+        </div>
+      </div>
+      <div class="field">
+        <label class="field-label" for="glow">Glow</label>
+        <div class="slider-row">
+          <input type="range" id="glow" min="0" max="20" step="1" value="8">
+          <output id="glowOut" for="glow">8</output>
+        </div>
+      </div>
+    </div>
+    <div class="actions">
+      <p class="privacy">Everything runs locally in your browser — no uploads, no tracking.</p>
+      <div class="row">
+        <button class="secondary" id="saveBtn">Save PNG</button>
+        <button id="renderBtn">Render</button>
+      </div>
+    </div>
+  </div>
+</main>
+<footer>
+  <div class="wrap">
+    <span>Built by Praneeth Gandi</span>
+    <span>A small tool for attention and calm</span>
+  </div>
+</footer>
+<script>
+(function(){
+  "use strict";
+  var canvas=document.getElementById("c"), ctx=canvas.getContext("2d");
+  var stage=document.getElementById("stage");
+  var nameInput=document.getElementById("nameInput");
+  var densityEl=document.getElementById("density"), glowEl=document.getElementById("glow");
+  var reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var W=0,H=0,DPR=1,particles=[],pointer={x:-9999,y:-9999,active:false};
+  var mode="name", photoImg=null, raf=null, t0=performance.now();
+  // Refined duotone: cyan → indigo → soft white across the artwork.
+  function duotone(x){
+    var t=W?x/W:0;
+    var stops=[[103,232,249],[129,140,248],[226,232,255]];
+    var seg=t<0.5?0:1, u=t<0.5?t*2:(t-0.5)*2;
+    var a=stops[seg], b=stops[seg+1];
+    return "rgb("+Math.round(a[0]+(b[0]-a[0])*u)+","+Math.round(a[1]+(b[1]-a[1])*u)+","+Math.round(a[2]+(b[2]-a[2])*u)+")";
+  }
+
+  function resize(){
+    DPR=Math.min(window.devicePixelRatio||1,2);
+    var r=stage.getBoundingClientRect();
+    W=Math.max(280,Math.round(r.width)); H=Math.max(240,Math.round(r.height));
+    canvas.width=W*DPR; canvas.height=H*DPR;
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    build();
+  }
+  function samplePoints(drawFn){
+    var off=document.createElement("canvas"); off.width=W; off.height=H;
+    var o=off.getContext("2d"); drawFn(o);
+    var data=o.getImageData(0,0,W,H).data;
+    var step=parseInt(densityEl.value,10)||4;
+    var pts=[];
+    for(var y=0;y<H;y+=step){
+      for(var x=0;x<W;x+=step){
+        var i=(y*W+x)*4;
+        if(data[i+3]>120){ pts.push({x:x,y:y,r:data[i],g:data[i+1],b:data[i+2]}); }
+      }
+    }
+    return pts;
+  }
+  function build(){
+    var pts;
+    if(mode==="photo"&&photoImg){
+      pts=samplePoints(function(o){
+        var s=Math.min(W/photoImg.width,H/photoImg.height)*0.92;
+        var w=photoImg.width*s,h=photoImg.height*s;
+        o.drawImage(photoImg,(W-w)/2,(H-h)/2,w,h);
+        var d=o.getImageData(0,0,W,H),px=d.data;
+        for(var i=0;i<px.length;i+=4){
+          var lum=(px[i]*0.3+px[i+1]*0.59+px[i+2]*0.11);
+          px[i+3]=lum>70?255:0;
+        }
+        o.putImageData(d,0,0);
+      });
+    }else{
+      var name=(nameInput.value||"PRANEETH").trim().toUpperCase()||"PRANEETH";
+      pts=samplePoints(function(o){
+        o.clearRect(0,0,W,H);
+        o.fillStyle="#fff"; o.textAlign="center"; o.textBaseline="middle";
+        var size=H*0.42;
+        o.font="800 "+size+"px system-ui, Arial, sans-serif";
+        var tw=o.measureText(name).width, maxW=W*0.86;
+        if(tw>maxW){ size=size*maxW/tw; o.font="800 "+size+"px system-ui, Arial, sans-serif"; }
+        o.fillText(name,W/2,H/2);
+      });
+    }
+    particles=pts.map(function(p,i){
+      var col = mode==="photo" ? "rgb("+p.r+","+p.g+","+p.b+")" : duotone(p.x);
+      return {hx:p.x,hy:p.y,x:Math.random()*W,y:Math.random()*H,vx:0,vy:0,
+        size:1.4+Math.random()*1.6,color:col,phase:Math.random()*Math.PI*2};
+    });
+    if(!raf) loop();
+  }
+  function loop(){
+    raf=requestAnimationFrame(loop);
+    var now=performance.now(), t=(now-t0)/1000;
+    ctx.fillStyle="#070a12"; ctx.fillRect(0,0,W,H);
+    var glow=parseInt(glowEl.value,10)||0;
+    ctx.shadowBlur=reduced?0:glow;
+    for(var i=0;i<particles.length;i++){
+      var p=particles[i];
+      var breathe=reduced?0:Math.sin(t*1.4+p.phase)*1.1;
+      var tx=p.hx, ty=p.hy+breathe;
+      var dx=p.x-pointer.x, dy=p.y-pointer.y, d2=dx*dx+dy*dy, R=140;
+      if(pointer.active&&d2<R*R&&d2>0.01){
+        var d=Math.sqrt(d2), f=(R-d)/R*4.2;
+        p.vx+=dx/d*f; p.vy+=dy/d*f;
+      }
+      p.vx+=(tx-p.x)*0.045; p.vy+=(ty-p.y)*0.045;
+      p.vx*=0.86; p.vy*=0.86;
+      p.x+=p.vx; p.y+=p.vy;
+      ctx.shadowColor=p.color; ctx.fillStyle=p.color;
+      ctx.beginPath(); ctx.arc(p.x,p.y,p.size,0,Math.PI*2); ctx.fill();
+    }
+    ctx.shadowBlur=0;
+  }
+  function setPointer(e){
+    var r=canvas.getBoundingClientRect();
+    var cx=(e.touches?e.touches[0].clientX:e.clientX), cy=(e.touches?e.touches[0].clientY:e.clientY);
+    pointer.x=cx-r.left; pointer.y=cy-r.top; pointer.active=true;
+  }
+  canvas.addEventListener("pointermove",setPointer);
+  canvas.addEventListener("pointerdown",setPointer);
+  canvas.addEventListener("pointerleave",function(){pointer.active=false;});
+  canvas.addEventListener("touchmove",function(e){setPointer(e);e.preventDefault();},{passive:false});
+  canvas.addEventListener("touchend",function(){pointer.active=false;});
+
+  function setMode(m){
+    mode=m;
+    document.getElementById("modeName").setAttribute("aria-pressed",m==="name"?"true":"false");
+    document.getElementById("modePhoto").setAttribute("aria-pressed",m==="photo"?"true":"false");
+    document.getElementById("photoRow").hidden=(m!=="photo");
+    nameInput.disabled=(m==="photo");
+    build();
+  }
+  document.getElementById("modeName").addEventListener("click",function(){setMode("name");});
+  document.getElementById("modePhoto").addEventListener("click",function(){setMode("photo");});
+  document.getElementById("renderBtn").addEventListener("click",build);
+  nameInput.addEventListener("keydown",function(e){if(e.key==="Enter")build();});
+  densityEl.addEventListener("change",build);
+  densityEl.addEventListener("input",function(){document.getElementById("densityOut").textContent=densityEl.value;});
+  glowEl.addEventListener("input",function(){document.getElementById("glowOut").textContent=glowEl.value;});
+  document.getElementById("pickBtn").addEventListener("click",function(){document.getElementById("fileInput").click();});
+  document.getElementById("fileInput").addEventListener("change",function(e){
+    var f=e.target.files&&e.target.files[0]; if(!f)return;
+    var url=URL.createObjectURL(f), img=new Image();
+    img.onload=function(){photoImg=img;build();};
+    img.src=url;
+  });
+  document.getElementById("saveBtn").addEventListener("click",function(){
+    var a=document.createElement("a");
+    a.download="particle-portrait.png"; a.href=canvas.toDataURL("image/png"); a.click();
+  });
+  var rt; window.addEventListener("resize",function(){clearTimeout(rt);rt=setTimeout(resize,150);});
+  resize();
+})();
+</script>
+</body>
+</html>
