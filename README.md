@@ -4,6 +4,8 @@ Your name or photo, made of light.
 
 Particle Portrait turns a name — or any photo you choose — into thousands of glowing particles. Move your finger or mouse across them and they scatter, then drift back home. Save the result as a PNG wallpaper or profile art.
 
+![Particle Portrait preview](./preview.png)
+
 ## Try it
 
 Live demo: https://gandipraneeth.github.io/particle-portrait/
